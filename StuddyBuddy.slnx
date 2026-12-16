@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/backend/StuddyBuddy.Api.csproj" />
+  <Project Path="tests/backend/StuddyBuddy.Tests.csproj" />
+</Solution>
