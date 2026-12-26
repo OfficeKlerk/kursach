@@ -5,7 +5,7 @@
 | Компонент | Материалы |
 |---|---|
 | Сервер | [Архитектура и БД](docs/architecture.md) · [OpenAPI](contracts/openapi.yaml) |
-| Клиент | [ADR iOS](docs/adr/002-ios.md) · [Сценарии](docs/design/decisions.md) · [Эскизы](docs/design/states.svg) |
+| Клиент | [ADR iOS](docs/adr/002-ios.md) |
 | Проверки | [GitHub Actions](.github/workflows/sprint.yml) · [Протокол](docs/sprint-1.md) |
 
 ## Сервер с чистого окружения
