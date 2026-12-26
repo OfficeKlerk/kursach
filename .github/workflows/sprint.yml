@@ -1,0 +1,110 @@
+name: Sprint
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_dispatch:
+  push:
+    branches: [master, main]
+permissions:
+  contents: read
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.paths.outputs.backend }}
+      ios: ${{ steps.paths.outputs.ios }}
+      contract: ${{ steps.paths.outputs.contract }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          files=$(mktemp)
+          if [[ -n "$BASE" ]]; then git diff --no-renames --name-only "$BASE" HEAD > "$files"; fi
+          check() {
+            if [[ -z "$BASE" ]] || grep -Eq "^($2|[.]github/workflows/)" "$files"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          check backend 'src/backend/|tests/|contracts/|[.]config/|.*[.]slnx|[.]env'
+          if [[ -f contracts/openapi.yaml ]] || grep -qx 'contracts/openapi.yaml' "$files"; then
+            check contract 'contracts/|tools/ContractSmoke/|scripts/check-contract'
+          else
+            echo "contract=false" >> "$GITHUB_OUTPUT"
+            echo 'OpenAPI absent (SB-32). Swift contract test skipped.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -n "$(git ls-files 'ios/*.xcodeproj/project.pbxproj')" ]] || grep -Eq '^ios/.*(project.pbxproj|[.]swift)$' "$files"; then
+            check ios 'ios/|scripts/test-ios|[.]swiftlint'
+          else
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+            echo 'No Xcode project yet (SB-13). Simulator tests skipped.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-ephemeral-${{ github.run_id }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build -c Release
+      - run: dotnet test -c Release --no-build --logger trx
+        env:
+          STUDDY_TEST_DB: Host=127.0.0.1;Port=${{ job.services.postgres.ports['5432'] }};Database=postgres;Username=postgres;Password=ci-ephemeral-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-results
+          path: '**/*.trx'
+  contract:
+    needs: changes
+    if: needs.changes.outputs.contract == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npx --yes @redocly/cli@2.12.0 lint contracts/openapi.yaml --extends minimal
+      - run: bash scripts/check-contract.sh
+  ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v swiftlint || brew install swiftlint
+      - run: bash scripts/test-ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-results
+          path: ${{ runner.temp }}/StuddyBuddy.xcresult
+  sprint-gate:
+    needs: [changes, backend, contract, ios]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '.changes.result == "success" and
+            (. as $jobs | all(["backend","contract","ios"][];
+              $jobs[.].result == (if $jobs.changes.outputs[.] == "true" then "success" else "skipped" end)))' <<< "$RESULTS"
