@@ -9,8 +9,8 @@ namespace StuddyBuddy.Tests;
 public abstract class Database : IAsyncLifetime
 {
     private readonly string schema = "test_" + Guid.NewGuid().ToString("N");
-    private readonly string connection = Environment.GetEnvironmentVariable("STUDDY_TEST_DB")
-        ?? throw new InvalidOperationException("Set STUDDY_TEST_DB to a PostgreSQL test database.");
+    private Testcontainers.PostgreSql.PostgreSqlContainer? container;
+    private string connection = Environment.GetEnvironmentVariable("STUDDY_TEST_DB") ?? "";
 
     protected string ConnectionString => new NpgsqlConnectionStringBuilder(connection)
         { SearchPath = schema, Pooling = false }.ConnectionString;
@@ -20,12 +20,22 @@ public abstract class Database : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        if (string.IsNullOrEmpty(connection))
+        {
+            container = new Testcontainers.PostgreSql.PostgreSqlBuilder("postgres:16-alpine").Build();
+            await container.StartAsync();
+            connection = container.GetConnectionString();
+        }
         await Execute($"CREATE SCHEMA {schema}");
         await using var db = Context();
         await db.Database.MigrateAsync();
     }
 
-    public Task DisposeAsync() => Execute($"DROP SCHEMA IF EXISTS {schema} CASCADE");
+    public async Task DisposeAsync()
+    {
+        if (container != null) await container.DisposeAsync();
+        else await Execute($"DROP SCHEMA IF EXISTS {schema} CASCADE");
+    }
 
     private async Task Execute(string sql)
     {
