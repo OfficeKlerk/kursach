@@ -11,3 +11,11 @@
 **/DerivedData/
 **/xcuserdata/
 *.xcuserstate
+
+**/storage/
+**/*.local.xcconfig
+**/*.p8
+**/*.p12
+**/*.pem
+**/*.key
+**/secrets.json

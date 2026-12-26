@@ -1,0 +1,5 @@
+API_BASE_URL = https:/$()/staging.invalid/api/v1
+APPLE_CLIENT_ID =
+YANDEX_CLIENT_ID =
+VK_CLIENT_ID =
+#include? "Staging.local.xcconfig"
