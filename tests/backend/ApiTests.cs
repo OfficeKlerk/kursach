@@ -94,4 +94,20 @@ public sealed class ApiTests : Database
         Assert.Equal(await pair[0].Content.ReadAsStringAsync(), await pair[1].Content.ReadAsStringAsync());
         await Problem(await Send("b"), 409, "conflict");
     }
+
+    [Fact]
+    public async Task ReadinessChecksStorageAndDatabaseIndependently()
+    {
+        await using var healthy = Server();
+        using var client = healthy.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
+        await using var offline = Server("Host=127.0.0.1;Port=1;Timeout=1;Database=offline;Username=test");
+        using var down = offline.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await down.GetAsync("/health/live")).StatusCode);
+        await Problem(await down.GetAsync("/health/ready"), 503, "database_unavailable");
+        await Problem(await down.GetAsync("/health"), 503, "database_unavailable");
+        await using var missing = Server(storage: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
+        using var noFiles = missing.CreateClient();
+        await Problem(await noFiles.GetAsync("/health/ready"), 503, "storage_unavailable");
+    }
 }

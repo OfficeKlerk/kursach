@@ -83,12 +83,40 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", async Task<IResult> (HttpContext http, AppDbContext db, CancellationToken ct) =>
+app.MapGet("/health/live", () => new Health("ok")).WithName("liveness");
+app.MapGet("/health/ready", Ready).WithName("readiness");
+app.MapGet("/health", Ready).WithName("liveLegacy");
+
+static async Task<IResult> Ready(HttpContext http, AppDbContext db, IConfiguration config, CancellationToken ct)
 {
-    try { if (await db.StudyModes.AnyAsync(ct)) return Results.Ok(new Health("ok")); }
-    catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException) { }
-    return Errors.Make(http, 503, "database_unavailable");
-});
+    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    timeout.CancelAfter(TimeSpan.FromSeconds(3));
+    try
+    {
+        if (!await db.StudyModes.AnyAsync(timeout.Token))
+            return Errors.Make(http, 503, "database_unavailable");
+    }
+    catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException or OperationCanceledException
+        || ex is InvalidOperationException { InnerException: System.Data.Common.DbException })
+    {
+        return Errors.Make(http, 503, "database_unavailable");
+    }
+    var root = config["Storage:Root"] ?? "storage";
+    try
+    {
+        var path = Path.Combine(root, Path.GetRandomFileName());
+        await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite,
+            FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await file.WriteAsync(new byte[] { 1 }, timeout.Token);
+        file.Position = 0;
+        if (file.ReadByte() == 1) return Results.Ok(new Health("ok"));
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+    {
+        return Errors.Make(http, 503, "storage_unavailable");
+    }
+    return Errors.Make(http, 503, "storage_unavailable");
+}
 
 var api = app.MapGroup("/api/v1");
 api.MapGet("/study-modes", async Task<IResult> (HttpContext http, AppDbContext db, CancellationToken ct) =>
