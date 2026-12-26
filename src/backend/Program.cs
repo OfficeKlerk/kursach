@@ -96,7 +96,8 @@ static async Task<IResult> Ready(HttpContext http, AppDbContext db, IConfigurati
         if (!await db.StudyModes.AnyAsync(timeout.Token))
             return Errors.Make(http, 503, "database_unavailable");
     }
-    catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException or OperationCanceledException)
+    catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException or OperationCanceledException
+        || ex is InvalidOperationException { InnerException: System.Data.Common.DbException })
     {
         return Errors.Make(http, 503, "database_unavailable");
     }
