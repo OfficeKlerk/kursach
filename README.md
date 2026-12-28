@@ -4,6 +4,17 @@ iOS-приложение для поиска напарника по учёбе.
 
 [Архитектура и схема БД](docs/architecture.md) · [Jira](https://yanaart311.atlassian.net/jira/software/projects/SB/boards/3/backlog) · [Экраны в Figma](https://www.figma.com/design/bEO3fwdXRSdDGCm4iAjXiS/Studdy-Buddy--6-team?node-id=3005-8985) · [UI Kit](https://www.figma.com/design/bEO3fwdXRSdDGCm4iAjXiS/Studdy-Buddy--6-team?node-id=10500-13582) · [GitHub Actions](https://github.com/OfficeKlerk/kursach/actions)
 
+## Структура монорепозитория
+
+| Путь | Содержимое |
+| --- | --- |
+| `src/backend/`, `tests/backend/` | [Сервер](docs/architecture.md), миграции EF Core, интеграционные тесты |
+| `ios/` | [Клиент SwiftUI и границы модулей](docs/adr/002-ios.md), конфигурации Xcode |
+| `contracts/openapi.yaml` | [Общий контракт](contracts/openapi.yaml). Реализованные операции помечены `x-implemented: true` |
+| `scripts/`, `tools/ContractSmoke/` | Проверки для локального запуска и CI, генерация тестового клиента |
+
+Работайте из корня репозитория. [Настройка окружений](docs/configuration.md) · [Правила изменений](CONTRIBUTING.md). При изменении API обновляйте контракт и серверные тесты в одном PR. Не редактируйте сгенерированные Swift-типы вручную.
+
 ## Запуск сервера с нуля
 
 Понадобятся Git, .NET SDK 10, запущенный PostgreSQL 16 и его утилиты `createuser` и `createdb` в PATH. Для установки зависимостей нужен доступ к NuGet. Docker для этого способа запуска не требуется.
@@ -34,7 +45,7 @@ createdb -h 127.0.0.1 -U postgres -O studdy studdy_test
 
 ### 3. Настроить терминал
 
-Выберите один блок. Переменные действуют в текущем сеансе. После открытия нового терминала повторите этот шаг. Параметры JWT и хранилища нужны для версий с SB-9 и SB-10, их можно задать заранее.
+Выберите один блок. Переменные действуют в текущем сеансе. После открытия нового терминала повторите этот шаг. Для запуска API обязательны ключ JWT и доступный на запись каталог хранилища.
 
 **macOS или Linux, Bash** (на macOS сначала выполните `bash`)
 
@@ -91,7 +102,7 @@ curl -i http://127.0.0.1:5081/api/v1/study-modes
 
 ### Дополнительные проверки по версии сервера
 
-Сверьте состав своей ветки с изменениями ниже. До включения соответствующего PR дополнительные маршруты могут возвращать 404.
+Проверьте пагинацию, обработку ошибок и доступность зависимостей:
 
 - [SB-9, PR #3](https://github.com/OfficeKlerk/kursach/pull/3) — `GET /api/v1/study-modes?limit=1` возвращает `items` и `nextCursor`. Передайте курсор в следующем запросе как `cursor`. При `limit=0` ожидается 400 с `errors.limit`. В Development запрос `GET /api/v1/demo/00000000-0000-0000-0000-000000000001` без токена возвращает 401.
 - [SB-10, PR #5](https://github.com/OfficeKlerk/kursach/pull/5) — `GET /health/live` проверяет процесс, `GET /health/ready` и `GET /health` проверяют базу и файловое хранилище. При отказе зависимости ожидаются 200 для live и 503 для ready. Проверяйте отказы только в изолированном окружении.
@@ -100,7 +111,7 @@ curl -i http://127.0.0.1:5081/api/v1/study-modes
 
 [Архитектура iOS](https://github.com/OfficeKlerk/kursach/pull/2) · [Контракт API](https://github.com/OfficeKlerk/kursach/pull/4)
 
-**Проверка Swift-клиента без приложения.** Если в ветке есть `contracts/openapi.yaml` из SB-32 и скрипты SB-21, на Mac с Node.js 22, Swift 6 и Xcode 16+ выполните:
+**Проверка Swift-клиента без приложения.** На Mac с Node.js 22, Swift 6 и Xcode 16+ выполните:
 
 ```bash
 npx --yes @redocly/cli@2.12.0 lint contracts/openapi.yaml --extends minimal
