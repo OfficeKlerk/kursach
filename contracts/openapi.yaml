@@ -2,9 +2,8 @@ openapi: 3.0.3
 info:
   title: Studdy Buddy
   version: 1.0.0
-  description: SB-32 draft. UUID, UTC ISO 8601. Bearer access 900 s, refresh
-    rotation. Private objects return 404. Planned operations beyond health and
-    study-modes are not deployed.
+  description: SB-32 draft. UUID, UTC ISO 8601. Bearer access 900 s, refresh rotation. Private
+    objects return 404. Planned operations beyond health and study-modes are not deployed.
 servers:
   - url: https://localhost:7081
 security:
@@ -12,8 +11,8 @@ security:
 paths:
   /health:
     get:
-      operationId: liveLegacy
-      summary: live Legacy
+      operationId: readyLegacy
+      summary: Совместимый адрес проверки готовности
       security: []
       responses:
         "200":
@@ -22,16 +21,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
-        "429":
-          $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
         "503":
           $ref: "#/components/responses/Error503"
+      x-implemented: true
   /health/live:
     get:
       operationId: liveness
-      summary: liveness
+      summary: Проверка процесса
       security: []
       responses:
         "200":
@@ -40,16 +38,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
-        "429":
-          $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
-        "503":
-          $ref: "#/components/responses/Error503"
+      x-implemented: true
   /health/ready:
     get:
       operationId: readiness
-      summary: readiness
+      summary: Проверка базы, справочника и файлового хранилища
       security: []
       responses:
         "200":
@@ -58,16 +53,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
-        "429":
-          $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
         "503":
           $ref: "#/components/responses/Error503"
+      x-implemented: true
   /api/v1/study-modes:
     get:
       operationId: listModes
-      summary: list Modes
+      summary: Доступные режимы совместной учёбы
       security: []
       parameters:
         - name: cursor
@@ -75,6 +69,8 @@ paths:
           required: false
           schema:
             type: string
+            minLength: 1
+            maxLength: 256
         - name: limit
           in: query
           required: false
@@ -92,16 +88,11 @@ paths:
                 $ref: "#/components/schemas/Modes"
         "400":
           $ref: "#/components/responses/Error400"
-        "401":
-          $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+      x-implemented: true
   /api/v1/auth/register:
     post:
       operationId: register
@@ -118,10 +109,6 @@ paths:
           description: Success
         "400":
           $ref: "#/components/responses/Error400"
-        "401":
-          $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
         "409":
           $ref: "#/components/responses/Error409"
         "429":
@@ -148,10 +135,6 @@ paths:
                 $ref: "#/components/schemas/Session"
         "400":
           $ref: "#/components/responses/Error400"
-        "401":
-          $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
         "409":
           $ref: "#/components/responses/Error409"
         "429":
@@ -174,16 +157,11 @@ paths:
           description: Success
         "400":
           $ref: "#/components/responses/Error400"
-        "401":
-          $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+      description: Одинаковый ответ независимо от существования учётной записи.
   /api/v1/auth/login:
     post:
       operationId: login
@@ -206,10 +184,6 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -246,14 +220,16 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
         "409":
           $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+      description: Для apple передаются authorizationCode и identityToken, для yandex или vk —
+        accessToken из SDK. Сервер сверяет тип учётных данных с provider и проверяет их у
+        провайдера для данного приложения. При первой регистрации обязательны consent и
+        consentVersion.
   /api/v1/auth/refresh:
     post:
       operationId: rotateSession
@@ -276,10 +252,6 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -301,10 +273,6 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -325,16 +293,11 @@ paths:
           description: Success
         "400":
           $ref: "#/components/responses/Error400"
-        "401":
-          $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+      description: Одинаковый ответ независимо от существования учётной записи.
   /api/v1/auth/password/verify-code:
     post:
       operationId: verifyCode
@@ -355,12 +318,6 @@ paths:
                 $ref: "#/components/schemas/ResetTicket"
         "400":
           $ref: "#/components/responses/Error400"
-        "401":
-          $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -381,12 +338,6 @@ paths:
           description: Success
         "400":
           $ref: "#/components/responses/Error400"
-        "401":
-          $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -410,8 +361,6 @@ paths:
           $ref: "#/components/responses/Error401"
         "404":
           $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -433,8 +382,6 @@ paths:
           $ref: "#/components/responses/Error401"
         "404":
           $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -485,6 +432,16 @@ paths:
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+      parameters:
+        - name: X-Confirm-Deletion
+          in: header
+          required: true
+          schema:
+            type: string
+            enum:
+              - delete-account
+      description: Пользователь явно подтверждает действие. Сервер требует недавнего повторного
+        входа, в том числе для аккаунтов внешних провайдеров. Иначе возвращает 401.
   /api/v1/me/profile:
     put:
       operationId: saveProfile
@@ -609,15 +566,24 @@ paths:
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+  /api/v1/me/achievements/{id}:
     patch:
       operationId: editAchievement
       summary: edit Achievement
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Achievement"
+              $ref: "#/components/schemas/NewAchievement"
       responses:
         "200":
           description: Success
@@ -642,7 +608,7 @@ paths:
       summary: remove Achievement
       parameters:
         - name: id
-          in: query
+          in: path
           required: true
           schema:
             type: string
@@ -717,12 +683,12 @@ paths:
           $ref: "#/components/responses/Error401"
         "404":
           $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+      description: Контакты возвращаются только при взаимном выборе. При блокировке или
+        отсутствии доступа возвращается 404.
   /api/v1/catalog/subjects:
     get:
       operationId: listSubjects
@@ -752,10 +718,6 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -789,10 +751,6 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -826,10 +784,6 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -863,10 +817,6 @@ paths:
           $ref: "#/components/responses/Error400"
         "401":
           $ref: "#/components/responses/Error401"
-        "404":
-          $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -920,6 +870,13 @@ paths:
             type: string
             format: uuid
             example: 774fe260-70c2-42f8-8088-b217a17f80da
+        - name: X-File-Content-Type
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            example: image/jpeg
       requestBody:
         required: true
         content:
@@ -948,6 +905,9 @@ paths:
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
+      description: Передайте файл как тело запроса (application/octet-stream) и исходный
+        MIME-тип в X-File-Content-Type. Сервер проверяет содержимое, права и ограничение
+        размера. При превышении лимита возвращается 413.
   /api/v1/files/{id}:
     get:
       operationId: downloadFile
@@ -974,8 +934,6 @@ paths:
           $ref: "#/components/responses/Error401"
         "404":
           $ref: "#/components/responses/Error404"
-        "409":
-          $ref: "#/components/responses/Error409"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -1022,17 +980,17 @@ components:
         title:
           type: string
           minLength: 1
-          example: Математика
+          example: Bad Request
         status:
           type: integer
         code:
           type: string
           minLength: 1
-          example: Математика
+          example: invalid_request
         traceId:
           type: string
           minLength: 1
-          example: Математика
+          example: abc123
         errors:
           type: object
           additionalProperties:
@@ -1040,7 +998,7 @@ components:
             items:
               type: string
               minLength: 1
-              example: Математика
+              example: Expected 1–100.
       required:
         - title
         - status
@@ -1065,7 +1023,7 @@ components:
         consentVersion:
           type: string
           minLength: 1
-          example: Математика
+          example: v1
       required:
         - email
         - password
@@ -1087,29 +1045,9 @@ components:
         - email
         - password
     OAuth:
-      type: object
-      properties:
-        authorizationCode:
-          type: string
-          minLength: 1
-          example: opaque-example
-        codeVerifier:
-          type: string
-          minLength: 1
-          example: opaque-example
-        redirectUri:
-          type: string
-          format: uri
-        consent:
-          type: boolean
-          enum:
-            - true
-        consentVersion:
-          type: string
-          minLength: 1
-          example: Математика
-      required:
-        - authorizationCode
+      oneOf:
+        - $ref: "#/components/schemas/AppleLogin"
+        - $ref: "#/components/schemas/ProviderToken"
     Refresh:
       type: object
       properties:
@@ -1211,7 +1149,7 @@ components:
         displayName:
           type: string
           minLength: 1
-          example: Математика
+          example: Алексей
         photoId:
           type: string
           format: uuid
@@ -1219,7 +1157,7 @@ components:
         availability:
           type: string
           minLength: 1
-          example: Математика
+          example: По вечерам в будни
         format:
           type: string
           enum:
@@ -1229,7 +1167,7 @@ components:
         campus:
           type: string
           minLength: 1
-          example: Математика
+          example: Москва
       required:
         - displayName
     Education:
@@ -1238,7 +1176,7 @@ components:
         institution:
           type: string
           minLength: 1
-          example: Математика
+          example: НИУ ВШЭ
         directionId:
           type: string
           format: uuid
@@ -1276,11 +1214,11 @@ components:
         title:
           type: string
           minLength: 1
-          example: Математика
+          example: Призёр олимпиады
         description:
           type: string
           minLength: 1
-          example: Математика
+          example: Городской этап, 2026 год
       required:
         - id
         - title
@@ -1290,11 +1228,11 @@ components:
         title:
           type: string
           minLength: 1
-          example: Математика
+          example: Призёр олимпиады
         description:
           type: string
           minLength: 1
-          example: Математика
+          example: Городской этап, 2026 год
       required:
         - title
     Contacts:
@@ -1303,7 +1241,7 @@ components:
         telegram:
           type: string
           minLength: 1
-          example: Математика
+          example: student_example
       required:
         - telegram
     PublicUser:
@@ -1312,7 +1250,7 @@ components:
         displayName:
           type: string
           minLength: 1
-          example: Математика
+          example: Алексей
         photoId:
           type: string
           format: uuid
@@ -1320,7 +1258,7 @@ components:
         availability:
           type: string
           minLength: 1
-          example: Математика
+          example: По вечерам в будни
         format:
           type: string
           enum:
@@ -1330,13 +1268,11 @@ components:
         campus:
           type: string
           minLength: 1
-          example: Математика
+          example: Москва
         id:
           type: string
           format: uuid
           example: 774fe260-70c2-42f8-8088-b217a17f80da
-        emailVerified:
-          type: boolean
         education:
           $ref: "#/components/schemas/Education"
         tags:
@@ -1350,14 +1286,13 @@ components:
       required:
         - id
         - displayName
-        - emailVerified
     Me:
       type: object
       properties:
         displayName:
           type: string
           minLength: 1
-          example: Математика
+          example: Алексей
         photoId:
           type: string
           format: uuid
@@ -1365,7 +1300,7 @@ components:
         availability:
           type: string
           minLength: 1
-          example: Математика
+          example: По вечерам в будни
         format:
           type: string
           enum:
@@ -1375,7 +1310,7 @@ components:
         campus:
           type: string
           minLength: 1
-          example: Математика
+          example: Москва
         id:
           type: string
           format: uuid
@@ -1399,15 +1334,15 @@ components:
       required:
         - id
         - email
-        - displayName
         - emailVerified
+      description: До завершения анкеты имя может отсутствовать.
     Patch:
       type: object
       properties:
         displayName:
           type: string
           minLength: 1
-          example: Математика
+          example: Алексей
       required:
         - displayName
     Tag:
@@ -1475,7 +1410,7 @@ components:
         contentType:
           type: string
           minLength: 1
-          example: Математика
+          example: image/jpeg
         size:
           type: integer
           format: int64
@@ -1504,11 +1439,11 @@ components:
               code:
                 type: string
                 minLength: 1
-                example: Математика
+                example: together
               title:
                 type: string
                 minLength: 1
-                example: Математика
+                example: Учиться вместе
             required:
               - code
               - title
@@ -1517,6 +1452,48 @@ components:
           nullable: true
       required:
         - items
+    AppleLogin:
+      type: object
+      additionalProperties: false
+      properties:
+        authorizationCode:
+          type: string
+          minLength: 1
+          example: opaque-example
+          writeOnly: true
+        identityToken:
+          type: string
+          minLength: 1
+          writeOnly: true
+        consent:
+          type: boolean
+          enum:
+            - true
+        consentVersion:
+          type: string
+          minLength: 1
+          example: v1
+      required:
+        - authorizationCode
+        - identityToken
+    ProviderToken:
+      type: object
+      additionalProperties: false
+      properties:
+        accessToken:
+          type: string
+          minLength: 1
+          writeOnly: true
+        consent:
+          type: boolean
+          enum:
+            - true
+        consentVersion:
+          type: string
+          minLength: 1
+          example: v1
+      required:
+        - accessToken
   responses:
     Error400:
       description: invalid_request
@@ -1606,7 +1583,7 @@ components:
             code: internal_error
             traceId: abc123
     Error503:
-      description: database_unavailable
+      description: database_unavailable, database_not_ready или storage_unavailable
       content:
         application/problem+json:
           schema:
