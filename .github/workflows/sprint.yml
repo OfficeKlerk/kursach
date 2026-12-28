@@ -4,7 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
   push:
-    branches: [master, main]
+    branches: [master]
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,7 @@ jobs:
         run: |
           set -eu
           files=$(mktemp)
-          if [[ -n "$BASE" ]]; then git diff --no-renames --name-only "$BASE" HEAD > "$files"; fi
+          if [[ -n "$BASE" ]]; then git -c core.quotepath=false diff --no-renames --name-only "$BASE" HEAD > "$files"; fi
           check() {
             if [[ -z "$BASE" ]] || grep -Eq "^($2|[.]github/workflows/)" "$files"; then
               echo "$1=true" >> "$GITHUB_OUTPUT"
@@ -32,7 +32,7 @@ jobs:
               echo "$1=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          check backend 'src/backend/|tests/|contracts/|[.]config/|.*[.]slnx|[.]env'
+          check backend 'src/backend/|tests/|contracts/|[.]config/|.*[.](slnx|props|targets)|global[.]json|[.]env|compose[.]ya?ml|scripts/test-compose'
           if [[ -f contracts/openapi.yaml ]] || grep -qx 'contracts/openapi.yaml' "$files"; then
             check contract 'contracts/|tools/ContractSmoke/|scripts/check-contract'
           else

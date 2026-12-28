@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-project=$(find ios -name '*.xcodeproj' -prune | head -1)
+project=$(find ios \( -name .build -o -name DerivedData \) -prune -o -name '*.xcodeproj' -print -quit)
 if [[ -z "$project" ]]; then
   echo 'SB-13: отсутствует Xcode-проект в ios/. Проверка приложения невозможна.' >&2
   exit 1
