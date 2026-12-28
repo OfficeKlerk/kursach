@@ -1,3 +1,4 @@
+STUDDY_BUNDLE_ID = io.github.officeklerk.studdybuddy
 API_BASE_URL = https:/$()/api.invalid/api/v1
 APPLE_CLIENT_ID =
 YANDEX_CLIENT_ID =
