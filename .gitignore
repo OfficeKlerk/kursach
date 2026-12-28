@@ -19,3 +19,5 @@
 **/*.pem
 **/*.key
 **/secrets.json
+**/*.pfx
+**/*.mobileprovision

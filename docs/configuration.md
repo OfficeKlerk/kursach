@@ -9,3 +9,17 @@
 ## Проверка секретов
 
 Workflow Secret scanning запускает проверку gitleaks на каждом PR и при обновлении master. Сначала Gitleaks получает случайный синтетический токен через stdin. Ожидается ровно код 23. Затем проверяется доступная история всех веток. На этом шаге любая находка или ошибка сканера останавливает проверку. Локально из корня выполните `gitleaks git --redact --log-opts=--all` (версия 8.24.3). Не помещайте тестовые токены в Git.
+
+## HTTPS в симуляторе iOS
+
+Запустите один симулятор iPhone. В терминале на Mac проверьте, что активен полный Xcode. Экспортируйте только публичный сертификат разработки и добавьте его в выбранный симулятор:
+
+```bash
+dotnet dev-certs https --trust
+cert_dir=$(mktemp -d)
+dotnet dev-certs https --export-path "$cert_dir/localhost.pem" --format PEM
+xcrun simctl keychain booted add-root-cert "$cert_dir/localhost.pem"
+dotnet run --project src/backend --urls https://localhost:7081
+```
+
+Серверу нужны настроенные БД, JWT и хранилище. В Safari симулятора откройте `https://localhost:7081/health`. После сброса симулятора или смены сертификата повторите установку. Для физического устройства используйте адрес стенда. Не переносите закрытый ключ и не отключайте проверку TLS.
