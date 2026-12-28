@@ -1,0 +1,6 @@
+**
+!contracts/openapi.yaml
+!src/backend/StuddyBuddy.Api.csproj
+!src/backend/**/*.cs
+src/backend/**/bin/
+src/backend/**/obj/

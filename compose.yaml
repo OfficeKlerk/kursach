@@ -1,0 +1,54 @@
+name: studdy-buddy
+
+x-connection: &connection
+  ConnectionStrings__StuddyBuddy: Host=db;Database=studdy;Username=studdy
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+x-server: &server
+  build:
+    context: .
+    dockerfile: src/backend/Dockerfile
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: studdy
+      POSTGRES_USER: studdy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${STUDDY_DB_PORT:-55432}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "studdy", "-d", "studdy"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *server
+    environment: *connection
+    command: ["--migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *server
+    environment:
+      <<: *connection
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 8080
+      Jwt__Key: ${Jwt__Key:?Set Jwt__Key in .env}
+      Storage__Root: /app/storage
+    ports:
+      - "127.0.0.1:${STUDDY_API_PORT:-5080}:8080"
+    volumes:
+      - storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+volumes:
+  data:
+  storage:
