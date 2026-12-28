@@ -12,7 +12,7 @@ using Xunit;
 
 namespace StuddyBuddy.Tests;
 
-public sealed class ApiTests : Database
+public sealed class ApiTests(PostgresFixture postgres) : Database(postgres)
 {
     private readonly string key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private WebApplicationFactory<Program> Server(string? connection = null, string? storage = null) =>
@@ -65,12 +65,42 @@ public sealed class ApiTests : Database
     [InlineData("limit", "0")]
     [InlineData("limit", "101")]
     [InlineData("cursor", "!")]
+    [InlineData("cursor", "")]
+    [InlineData("cursor", "AA")]
+    [InlineData("cursor", "_w")]
+    [InlineData("limit", "1&limit=2")]
     public async Task InvalidPage(string field, string value)
     {
         await using var server = Server();
         using var client = server.CreateClient();
         var body = await Problem(await client.GetAsync($"/api/v1/study-modes?{field}={value}"), 400, "invalid_request");
         Assert.True(body.GetProperty("errors").TryGetProperty(field, out _));
+    }
+
+    [Fact]
+    public async Task CursorSurvivesDeletionOfTheLastItem()
+    {
+        await using var server = Server();
+        using var client = server.CreateClient();
+        var first = await client.GetFromJsonAsync<Page>("/api/v1/study-modes?limit=1");
+        await using var db = Context();
+        await db.StudyModes.Where(mode => mode.Code == "exchange").ExecuteDeleteAsync();
+        var next = await client.GetFromJsonAsync<Page>("/api/v1/study-modes?cursor=" + first!.NextCursor);
+        Assert.Equal("together", Assert.Single(next!.Items).Code);
+    }
+
+    [Fact]
+    public async Task ThrottlingDoesNotMaskHealth()
+    {
+        await using var server = Server();
+        using var client = server.CreateClient();
+        for (var i = 0; i < 120; i++)
+        {
+            using var invalid = await client.GetAsync("/api/v1/study-modes?limit=0");
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+        await Problem(await client.GetAsync("/api/v1/study-modes"), 429, "rate_limited");
+        Assert.Equal(new Health("ok"), await client.GetFromJsonAsync<Health>("/health"));
     }
 
     [Fact]
