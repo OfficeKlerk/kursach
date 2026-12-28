@@ -1,0 +1,1596 @@
+openapi: 3.0.3
+info:
+  title: Studdy Buddy
+  version: 1.0.0
+  description: SB-32 draft. UUID, UTC ISO 8601. Bearer access 900 s, refresh rotation. Private
+    objects return 404. Planned operations beyond health and study-modes are not deployed.
+servers:
+  - url: https://localhost:7081
+security:
+  - bearer: []
+paths:
+  /health:
+    get:
+      operationId: readyLegacy
+      summary: Совместимый адрес проверки готовности
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "500":
+          $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
+      x-implemented: true
+  /health/live:
+    get:
+      operationId: liveness
+      summary: Проверка процесса
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "500":
+          $ref: "#/components/responses/Error500"
+      x-implemented: true
+  /health/ready:
+    get:
+      operationId: readiness
+      summary: Проверка базы, справочника и файлового хранилища
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "500":
+          $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
+      x-implemented: true
+  /api/v1/study-modes:
+    get:
+      operationId: listModes
+      summary: Доступные режимы совместной учёбы
+      security: []
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Modes"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      x-implemented: true
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      summary: Send email verification code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Register"
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/auth/email/verify:
+    post:
+      operationId: verifyEmail
+      summary: verify Email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Code"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/auth/email/resend:
+    post:
+      operationId: resendEmail
+      summary: resend Email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Mail"
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      description: Одинаковый ответ независимо от существования учётной записи.
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Login"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/auth/oauth/{provider}:
+    post:
+      operationId: externalLogin
+      summary: external Login
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - apple
+              - yandex
+              - vk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuth"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      description: Для apple передаются authorizationCode и identityToken, для yandex или vk —
+        accessToken из SDK. Сервер сверяет тип учётных данных с provider и проверяет их у
+        провайдера для данного приложения. При первой регистрации обязательны consent и
+        consentVersion.
+  /api/v1/auth/refresh:
+    post:
+      operationId: rotateSession
+      summary: Replace both tokens and invalidate the old refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Refresh"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: logout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Refresh"
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      summary: forgot Password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Mail"
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      description: Одинаковый ответ независимо от существования учётной записи.
+  /api/v1/auth/password/verify-code:
+    post:
+      operationId: verifyCode
+      summary: verify Code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Code"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResetTicket"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/auth/password/reset:
+    post:
+      operationId: resetPassword
+      summary: reset Password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reset"
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/auth/password/change:
+    post:
+      operationId: changePassword
+      summary: change Password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Change"
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: get Me
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    patch:
+      operationId: patchMe
+      summary: patch Me
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Patch"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    delete:
+      operationId: deleteMe
+      summary: Request account deletion
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      parameters:
+        - name: X-Confirm-Deletion
+          in: header
+          required: true
+          schema:
+            type: string
+            enum:
+              - delete-account
+      description: Пользователь явно подтверждает действие. Сервер требует недавнего повторного
+        входа, в том числе для аккаунтов внешних провайдеров. Иначе возвращает 401.
+  /api/v1/me/profile:
+    put:
+      operationId: saveProfile
+      summary: save Profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Profile"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me/education:
+    put:
+      operationId: saveEducation
+      summary: save Education
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Education"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me/tags:
+    put:
+      operationId: saveTags
+      summary: save Tags
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Tags"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me/achievements:
+    post:
+      operationId: addAchievement
+      summary: add Achievement
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAchievement"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Achievement"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me/achievements/{id}:
+    patch:
+      operationId: editAchievement
+      summary: edit Achievement
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAchievement"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Achievement"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    delete:
+      operationId: removeAchievement
+      summary: remove Achievement
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me/contacts:
+    put:
+      operationId: saveContacts
+      summary: save Contacts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Contacts"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/users/{id}:
+    get:
+      operationId: getUser
+      summary: Contacts visible only to a mutual match
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUser"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      description: Контакты возвращаются только при взаимном выборе. При блокировке или
+        отсутствии доступа возвращается 404.
+  /api/v1/catalog/subjects:
+    get:
+      operationId: listSubjects
+      summary: list Subjects
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/catalog/skills:
+    get:
+      operationId: listSkills
+      summary: list Skills
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/catalog/interests:
+    get:
+      operationId: listInterests
+      summary: list Interests
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/catalog/directions:
+    get:
+      operationId: listDirections
+      summary: list Directions
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/catalog/tags:
+    post:
+      operationId: createTag
+      summary: create Tag
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewTag"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/files:
+    post:
+      operationId: uploadFile
+      summary: Upload bytes, replay with the same key
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+        - name: X-File-Content-Type
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            example: image/jpeg
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileInfo"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+      description: Передайте файл как тело запроса (application/octet-stream) и исходный
+        MIME-тип в X-File-Content-Type. Сервер проверяет содержимое, права и ограничение
+        размера. При превышении лимита возвращается 413.
+  /api/v1/files/{id}:
+    get:
+      operationId: downloadFile
+      summary: download File
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    delete:
+      operationId: deleteFile
+      summary: delete File
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      responses:
+        "204":
+          description: Success
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          minLength: 1
+          example: Bad Request
+        status:
+          type: integer
+        code:
+          type: string
+          minLength: 1
+          example: invalid_request
+        traceId:
+          type: string
+          minLength: 1
+          example: abc123
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              example: Expected 1–100.
+      required:
+        - title
+        - status
+        - code
+        - traceId
+    Register:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: student@example.org
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+        consent:
+          type: boolean
+          enum:
+            - true
+        consentVersion:
+          type: string
+          minLength: 1
+          example: v1
+      required:
+        - email
+        - password
+        - consent
+        - consentVersion
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: student@example.org
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+      required:
+        - email
+        - password
+    OAuth:
+      oneOf:
+        - $ref: "#/components/schemas/AppleLogin"
+        - $ref: "#/components/schemas/ProviderToken"
+    Refresh:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+          example: opaque-example
+      required:
+        - refreshToken
+    Session:
+      type: object
+      properties:
+        accessToken:
+          type: string
+          minLength: 1
+          example: opaque-example
+        refreshToken:
+          type: string
+          minLength: 1
+          example: opaque-example
+        expiresIn:
+          type: integer
+          enum:
+            - 900
+        expiresAt:
+          type: string
+          format: date-time
+          example: 2026-12-26T14:15:00Z
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+        - expiresAt
+    Mail:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: student@example.org
+      required:
+        - email
+    Code:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: student@example.org
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+      required:
+        - email
+        - code
+    ResetTicket:
+      type: object
+      properties:
+        resetToken:
+          type: string
+          minLength: 1
+          example: opaque-example
+      required:
+        - resetToken
+    Reset:
+      type: object
+      properties:
+        resetToken:
+          type: string
+          minLength: 1
+          example: opaque-example
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+      required:
+        - resetToken
+        - newPassword
+    Change:
+      type: object
+      properties:
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+      required:
+        - password
+        - newPassword
+    Profile:
+      type: object
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          example: Алексей
+        photoId:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        availability:
+          type: string
+          minLength: 1
+          example: По вечерам в будни
+        format:
+          type: string
+          enum:
+            - online
+            - offline
+            - both
+        campus:
+          type: string
+          minLength: 1
+          example: Москва
+      required:
+        - displayName
+    Education:
+      type: object
+      properties:
+        institution:
+          type: string
+          minLength: 1
+          example: НИУ ВШЭ
+        directionId:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        course:
+          type: integer
+          minimum: 1
+      required:
+        - institution
+    Tags:
+      type: object
+      properties:
+        skills:
+          type: array
+          items:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+        interests:
+          type: array
+          items:
+            type: string
+            format: uuid
+            example: 774fe260-70c2-42f8-8088-b217a17f80da
+      required:
+        - skills
+        - interests
+    Achievement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        title:
+          type: string
+          minLength: 1
+          example: Призёр олимпиады
+        description:
+          type: string
+          minLength: 1
+          example: Городской этап, 2026 год
+      required:
+        - id
+        - title
+    NewAchievement:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          example: Призёр олимпиады
+        description:
+          type: string
+          minLength: 1
+          example: Городской этап, 2026 год
+      required:
+        - title
+    Contacts:
+      type: object
+      properties:
+        telegram:
+          type: string
+          minLength: 1
+          example: student_example
+      required:
+        - telegram
+    PublicUser:
+      type: object
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          example: Алексей
+        photoId:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        availability:
+          type: string
+          minLength: 1
+          example: По вечерам в будни
+        format:
+          type: string
+          enum:
+            - online
+            - offline
+            - both
+        campus:
+          type: string
+          minLength: 1
+          example: Москва
+        id:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        education:
+          $ref: "#/components/schemas/Education"
+        tags:
+          $ref: "#/components/schemas/Tags"
+        achievements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Achievement"
+        contacts:
+          $ref: "#/components/schemas/Contacts"
+      required:
+        - id
+        - displayName
+    Me:
+      type: object
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          example: Алексей
+        photoId:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        availability:
+          type: string
+          minLength: 1
+          example: По вечерам в будни
+        format:
+          type: string
+          enum:
+            - online
+            - offline
+            - both
+        campus:
+          type: string
+          minLength: 1
+          example: Москва
+        id:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        emailVerified:
+          type: boolean
+        education:
+          $ref: "#/components/schemas/Education"
+        tags:
+          $ref: "#/components/schemas/Tags"
+        achievements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Achievement"
+        contacts:
+          $ref: "#/components/schemas/Contacts"
+        email:
+          type: string
+          format: email
+          example: student@example.org
+      required:
+        - id
+        - email
+        - emailVerified
+      description: До завершения анкеты имя может отсутствовать.
+    Patch:
+      type: object
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          example: Алексей
+      required:
+        - displayName
+    Tag:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        name:
+          type: string
+          minLength: 1
+          example: Математика
+      required:
+        - id
+        - name
+    Catalog:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+                example: 774fe260-70c2-42f8-8088-b217a17f80da
+              name:
+                type: string
+                minLength: 1
+                example: Математика
+            required:
+              - id
+              - name
+        nextCursor:
+          type: string
+          nullable: true
+      required:
+        - items
+    NewTag:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: Математика
+        category:
+          type: string
+          enum:
+            - skills
+            - interests
+            - subjects
+            - directions
+      required:
+        - name
+        - category
+    FileInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 774fe260-70c2-42f8-8088-b217a17f80da
+        contentType:
+          type: string
+          minLength: 1
+          example: image/jpeg
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+      required:
+        - id
+        - contentType
+        - size
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+      required:
+        - status
+    Modes:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                minLength: 1
+                example: together
+              title:
+                type: string
+                minLength: 1
+                example: Учиться вместе
+            required:
+              - code
+              - title
+        nextCursor:
+          type: string
+          nullable: true
+      required:
+        - items
+    AppleLogin:
+      type: object
+      additionalProperties: false
+      properties:
+        authorizationCode:
+          type: string
+          minLength: 1
+          example: opaque-example
+          writeOnly: true
+        identityToken:
+          type: string
+          minLength: 1
+          writeOnly: true
+        consent:
+          type: boolean
+          enum:
+            - true
+        consentVersion:
+          type: string
+          minLength: 1
+          example: v1
+      required:
+        - authorizationCode
+        - identityToken
+    ProviderToken:
+      type: object
+      additionalProperties: false
+      properties:
+        accessToken:
+          type: string
+          minLength: 1
+          writeOnly: true
+        consent:
+          type: boolean
+          enum:
+            - true
+        consentVersion:
+          type: string
+          minLength: 1
+          example: v1
+      required:
+        - accessToken
+  responses:
+    Error400:
+      description: invalid_request
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 400
+            title: invalid_request
+            code: invalid_request
+            traceId: abc123
+            errors:
+              limit:
+                - 1–100
+    Error401:
+      description: unauthorized
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 401
+            title: unauthorized
+            code: unauthorized
+            traceId: abc123
+    Error404:
+      description: not_found
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 404
+            title: not_found
+            code: not_found
+            traceId: abc123
+    Error409:
+      description: conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 409
+            title: conflict
+            code: conflict
+            traceId: abc123
+    Error413:
+      description: file_too_large
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 413
+            title: file_too_large
+            code: file_too_large
+            traceId: abc123
+    Error429:
+      description: rate_limited
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 429
+            title: rate_limited
+            code: rate_limited
+            traceId: abc123
+    Error500:
+      description: internal_error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 500
+            title: internal_error
+            code: internal_error
+            traceId: abc123
+    Error503:
+      description: database_unavailable, database_not_ready или storage_unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            status: 503
+            title: database_unavailable
+            code: database_unavailable
+            traceId: abc123

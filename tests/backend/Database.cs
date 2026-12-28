@@ -5,14 +5,36 @@ using Xunit;
 
 namespace StuddyBuddy.Tests;
 
-// Every test owns one generated schema. No existing application tables are modified.
-public abstract class Database : IAsyncLifetime
+[CollectionDefinition("postgres")]
+public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>;
+
+public sealed class PostgresFixture : IAsyncLifetime
+{
+    private Testcontainers.PostgreSql.PostgreSqlContainer? container;
+    public string Connection { get; private set; } = Environment.GetEnvironmentVariable("STUDDY_TEST_DB") ?? "";
+
+    public async Task InitializeAsync()
+    {
+        if (string.IsNullOrEmpty(Connection))
+        {
+            container = new Testcontainers.PostgreSql.PostgreSqlBuilder("postgres:16-alpine").Build();
+            await container.StartAsync();
+            Connection = container.GetConnectionString();
+        }
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (container != null) await container.DisposeAsync();
+    }
+}
+
+// One server per collection; one fresh schema per test.
+[Collection("postgres")]
+public abstract class Database(PostgresFixture postgres) : IAsyncLifetime
 {
     private readonly string schema = "test_" + Guid.NewGuid().ToString("N");
-    private readonly string connection = Environment.GetEnvironmentVariable("STUDDY_TEST_DB")
-        ?? throw new InvalidOperationException("Set STUDDY_TEST_DB to a PostgreSQL test database.");
-
-    protected string ConnectionString => new NpgsqlConnectionStringBuilder(connection)
+    protected string ConnectionString => new NpgsqlConnectionStringBuilder(postgres.Connection)
         { SearchPath = schema, Pooling = false }.ConnectionString;
 
     protected AppDbContext Context() =>
@@ -29,7 +51,7 @@ public abstract class Database : IAsyncLifetime
 
     private async Task Execute(string sql)
     {
-        await using var conn = new NpgsqlConnection(connection);
+        await using var conn = new NpgsqlConnection(postgres.Connection);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync();
