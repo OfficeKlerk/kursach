@@ -14,9 +14,10 @@ var connection = builder.Configuration.GetConnectionString("StuddyBuddy")
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connection));
 builder.Services.AddSerilog(log => log.MinimumLevel.Warning()
     .MinimumLevel.Override("Audit", Serilog.Events.LogEventLevel.Information)
+    // Keep diagnostics, but never dump exception messages, query parameters or bearer tokens.
     .Filter.ByIncludingOnly(e => e.Properties.TryGetValue("SourceContext", out var source)
-        && source.ToString() == "\"Audit\"")
-    .WriteTo.Console(outputTemplate: "{Timestamp:o} {Message:lj}{NewLine}"));
+        && source.ToString() is "\"Audit\"" or "\"Microsoft.Extensions.Hosting.Internal.Host\"")
+    .WriteTo.Console(outputTemplate: "{Timestamp:o} {Level:u3} {Message:lj}{NewLine}"));
 
 var secret = builder.Configuration["Jwt:Key"];
 if (!args.Contains("--migrate") && (secret == null || Encoding.UTF8.GetByteCount(secret) < 32))
@@ -39,10 +40,12 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
+        RateLimitPartition.GetFixedWindowLimiter(ctx.User.FindFirst("sub") is { } subject
+            ? $"user:{subject.Value}" : $"ip:{ctx.Connection.RemoteIpAddress}",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
 });
 builder.Services.AddMemoryCache(options => options.SizeLimit = 4096);
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 var app = builder.Build();
 if (args.Contains("--migrate"))
 {
@@ -59,7 +62,8 @@ app.Use(async (http, next) =>
     catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { throw; }
     catch (Exception ex) when (!http.Response.HasStarted)
     {
-        audit.LogWarning("Failure {Kind} trace={TraceId}", ex.GetType().Name, http.TraceIdentifier);
+        audit.LogError("Failure {Kind} trace={TraceId} stack={Stack}",
+            ex.GetType().Name, http.TraceIdentifier, ex.StackTrace);
         http.Response.Clear();
         http.Response.Headers["X-Trace-Id"] = http.TraceIdentifier;
         await Errors.Make(http, 500, "internal_error").ExecuteAsync(http);
@@ -79,13 +83,13 @@ app.UseStatusCodePages(ctx =>
         429 => "rate_limited", _ => "invalid_request"
     }).ExecuteAsync(ctx.HttpContext);
 });
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
-app.MapGet("/health/live", () => new Health("ok")).WithName("liveness");
-app.MapGet("/health/ready", Ready).WithName("readiness");
-app.MapGet("/health", Ready).WithName("liveLegacy");
+app.MapGet("/health/live", () => new Health("ok")).WithName("liveness").DisableRateLimiting();
+app.MapGet("/health/ready", Ready).WithName("readiness").DisableRateLimiting();
+app.MapGet("/health", Ready).WithName("readyLegacy").DisableRateLimiting();
 
 static async Task<IResult> Ready(HttpContext http, AppDbContext db, IConfiguration config, CancellationToken ct)
 {
@@ -94,7 +98,7 @@ static async Task<IResult> Ready(HttpContext http, AppDbContext db, IConfigurati
     try
     {
         if (!await db.StudyModes.AnyAsync(timeout.Token))
-            return Errors.Make(http, 503, "database_unavailable");
+            return Errors.Make(http, 503, "database_not_ready");
     }
     catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException or OperationCanceledException
         || ex is InvalidOperationException { InnerException: System.Data.Common.DbException })
@@ -102,6 +106,7 @@ static async Task<IResult> Ready(HttpContext http, AppDbContext db, IConfigurati
         return Errors.Make(http, 503, "database_unavailable");
     }
     var root = config["Storage:Root"] ?? "storage";
+    if (string.IsNullOrWhiteSpace(root)) return Errors.Make(http, 503, "storage_unavailable");
     try
     {
         var path = Path.Combine(root, Path.GetRandomFileName());
@@ -109,7 +114,9 @@ static async Task<IResult> Ready(HttpContext http, AppDbContext db, IConfigurati
             FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         await file.WriteAsync(new byte[] { 1 }, timeout.Token);
         file.Position = 0;
-        if (file.ReadByte() == 1) return Results.Ok(new Health("ok"));
+        var probe = new byte[1];
+        if (await file.ReadAsync(probe, timeout.Token) == 1 && probe[0] == 1)
+            return Results.Ok(new Health("ok"));
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
     {
@@ -122,7 +129,8 @@ var api = app.MapGroup("/api/v1");
 api.MapGet("/study-modes", async Task<IResult> (HttpContext http, AppDbContext db, CancellationToken ct) =>
 {
     var query = http.Request.Query;
-    if (!int.TryParse(query["limit"].FirstOrDefault() ?? "20", out var limit) || limit is < 1 or > 100)
+    if (query["limit"].Count > 1 || !int.TryParse(query["limit"].FirstOrDefault() ?? "20", out var limit)
+        || limit is < 1 or > 100)
         return Errors.Field(http, "limit", "Expected 1–100.");
     var modes = db.StudyModes.AsNoTracking();
     if (query.TryGetValue("cursor", out var cursor))
@@ -130,12 +138,18 @@ api.MapGet("/study-modes", async Task<IResult> (HttpContext http, AppDbContext d
         string after;
         try
         {
-            if (cursor.ToString().Length > 256) throw new FormatException();
-            after = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(cursor.ToString()));
+            if (cursor.Count != 1 || cursor[0] is not { Length: > 0 and <= 256 } encoded)
+                throw new FormatException();
+            var bytes = WebEncoders.Base64UrlDecode(encoded);
+            after = new UTF8Encoding(false, true).GetString(bytes);
+            if (after.Contains('\0') || WebEncoders.Base64UrlEncode(bytes) != encoded)
+                throw new FormatException();
         }
-        catch (FormatException) { return Errors.Field(http, "cursor", "Malformed cursor."); }
-        if (!await modes.AnyAsync(x => x.Code == after, ct))
-            return Errors.Field(http, "cursor", "Unknown cursor.");
+        catch (Exception ex) when (ex is FormatException or DecoderFallbackException)
+        {
+            return Errors.Field(http, "cursor", "Malformed cursor.");
+        }
+        // The last item may have been deleted between page requests.
         modes = modes.Where(x => string.Compare(x.Code, after) > 0);
     }
     var items = await modes.OrderBy(x => x.Code).Take(limit + 1).ToListAsync(ct);
