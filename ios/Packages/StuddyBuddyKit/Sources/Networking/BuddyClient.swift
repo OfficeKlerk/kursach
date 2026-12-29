@@ -67,7 +67,16 @@ public actor BuddyClient: BuddyService {
         guard previous == generation else { throw CancellationError() }
         invalidate()
         try await save(pair)
-        return try await initialProfile()
+        // The confirmation code is consumed. Retrying /me must not repeat the sign-in request.
+        do {
+            return try await initialProfile()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch BuddyError.unauthorized {
+            throw BuddyError.unauthorized
+        } catch {
+            throw BuddyError.profileUnavailable
+        }
     }
 
     private func initialProfile() async throws -> BuddyProfile {

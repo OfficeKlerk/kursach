@@ -34,6 +34,7 @@ public enum BuddyError: Error, Equatable, LocalizedError {
     case validation([String: [String]])
     case server(String)
     case offline
+    case profileUnavailable
     case badResponse
     case storage
 
@@ -47,6 +48,8 @@ public enum BuddyError: Error, Equatable, LocalizedError {
             message
         case .offline:
             "Не удалось связаться с сервером. Проверьте подключение и повторите попытку."
+        case .profileUnavailable:
+            "Вход выполнен, но загрузить анкету не удалось. Попробуй ещё раз."
         case .badResponse:
             "Не удалось прочитать ответ сервера. Попробуйте ещё раз."
         case .storage:
