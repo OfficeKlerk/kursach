@@ -12,12 +12,13 @@ using Xunit;
 
 namespace StuddyBuddy.Tests;
 
-public sealed class ApiTests(PostgresFixture postgres) : Database(postgres)
+public sealed partial class ApiTests(PostgresFixture postgres) : Database(postgres)
 {
     private readonly string key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-    private WebApplicationFactory<Program> Server(string? connection = null, string? storage = null) =>
+    private WebApplicationFactory<Program> Server(string? connection = null, string? storage = null,
+        string environment = "Development") =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.UseEnvironment("Development").UseSetting("Jwt:Key", key)
+            builder.UseEnvironment(environment).UseSetting("Jwt:Key", key)
                 .UseSetting("Storage:Root", storage ?? Path.GetTempPath())
                 .UseSetting("ConnectionStrings:StuddyBuddy", connection ?? ConnectionString));
 
