@@ -15,6 +15,21 @@ iOS-приложение для поиска напарника по учёбе.
 
 Работайте из корня репозитория. [Настройка окружений](docs/configuration.md) · [Правила изменений](CONTRIBUTING.md). При изменении API обновляйте контракт и серверные тесты в одном PR. Не редактируйте сгенерированные Swift-типы вручную.
 
+## Быстрый запуск сервера через Docker Compose
+
+Нужен Docker с Compose v2. В корне проекта один раз создайте локальный `.env` (Bash, OpenSSL). Если он уже существует, добавьте только недостающие переменные из `.env.example`. Пароль PostgreSQL задаётся при первой инициализации тома.
+
+```bash
+(umask 077; set -C; printf 'POSTGRES_PASSWORD=%s\nJwt__Key=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > .env)
+docker compose up -d --build api
+docker compose ps -a
+curl --retry 10 --retry-connrefused http://127.0.0.1:5080/health/ready
+```
+
+Compose ждёт PostgreSQL 16, запускает `migrate` и после успешного выхода с кодом 0 поднимает API. Откройте [Swagger UI](http://127.0.0.1:5080/swagger/) или [справочник](http://127.0.0.1:5080/api/v1/study-modes). Порты привязаны к loopback, для изменения задайте `STUDDY_DB_PORT` и `STUDDY_API_PORT` в `.env`. Для отладки используйте `docker compose logs migrate api`, для остановки — `docker compose down`. Данные БД и файлы сохраняются в именованных томах. Для симулятора с локальным HTTPS можно оставить только `docker compose up -d db` и запустить API на Mac по инструкции ниже с `Port=55432` и паролем из `.env`.
+
+`bash scripts/test-compose.sh` создаёт отдельный проект на случайных портах, проверяет повторную миграцию, готовность, Swagger и обе страницы справочника, потом удаляет только его тестовые ресурсы. Нужны Bash, OpenSSL, curl и jq.
+
 ## Запуск сервера с нуля
 
 Понадобятся Git, .NET SDK 10, запущенный PostgreSQL 16 и его утилиты `createuser` и `createdb` в PATH. Для установки зависимостей нужен доступ к NuGet. Docker для этого способа запуска не требуется.
