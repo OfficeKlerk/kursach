@@ -1,17 +1,127 @@
 # Studdy Buddy
 
-[Архитектура сервера и схема данных](docs/architecture.md) · SB-4, SB-6, SB-7, SB-8
+iOS-приложение для поиска напарника по учёбе. Сервер работает на ASP.NET Core и хранит данные в PostgreSQL.
 
-Для запуска нужны .NET SDK 10 и PostgreSQL 16. Создайте пустую локальную базу и задайте в окружении переменную `ConnectionStrings__StuddyBuddy` со строкой подключения Npgsql. Для тестов задайте `STUDDY_TEST_DB` со строкой подключения к тестовой БД и правом создавать схемы.
+[Архитектура и схема БД](docs/architecture.md) · [Jira](https://yanaart311.atlassian.net/jira/software/projects/SB/boards/3/backlog) · [Экраны в Figma](https://www.figma.com/design/bEO3fwdXRSdDGCm4iAjXiS/Studdy-Buddy--6-team?node-id=3005-8985) · [UI Kit](https://www.figma.com/design/bEO3fwdXRSdDGCm4iAjXiS/Studdy-Buddy--6-team?node-id=10500-13582) · [GitHub Actions](https://github.com/OfficeKlerk/kursach/actions)
 
-Из корня репозитория выполните команды ниже.
+## Запуск сервера с нуля
+
+Понадобятся Git, .NET SDK 10, запущенный PostgreSQL 16 и его утилиты `createuser` и `createdb` в PATH. Для установки зависимостей нужен доступ к NuGet. Docker для этого способа запуска не требуется.
+
+### 1. Получить проект
 
 ```sh
+git clone https://github.com/OfficeKlerk/kursach.git
+cd kursach
+dotnet --list-sdks
 dotnet tool restore
 dotnet build
+```
+
+В списке SDK должна быть версия 10.0.x. Локальный инструмент EF Core закреплён в `.config/dotnet-tools.json`. Все следующие команды выполняются из корня репозитория.
+
+### 2. Подготовить PostgreSQL
+
+Один раз создайте локальную роль и две пустые базы. Замените `postgres` на имя администратора вашей установки, если оно отличается. Если роль или базы уже созданы, пропустите соответствующие команды.
+
+```sh
+createuser -h 127.0.0.1 -U postgres --pwprompt studdy
+createdb -h 127.0.0.1 -U postgres -O studdy studdy
+createdb -h 127.0.0.1 -U postgres -O studdy studdy_test
+```
+
+Для роли `studdy` задайте отдельный случайный пароль из латинских букв и цифр. Примеры ниже рассчитаны на такой пароль и порт 5432. Тесты создают и удаляют собственные схемы в `studdy_test`. Не используйте для них рабочую базу.
+
+### 3. Настроить терминал
+
+Выберите один блок. Переменные действуют в текущем сеансе. После открытия нового терминала повторите этот шаг. Параметры JWT и хранилища нужны для версий с SB-9 и SB-10, их можно задать заранее.
+
+**macOS или Linux, Bash** (на macOS сначала выполните `bash`)
+
+```bash
+read -rsp 'Пароль роли studdy: ' DB_PASS
+echo
+export ConnectionStrings__StuddyBuddy="Host=127.0.0.1;Database=studdy;Username=studdy;Password=$DB_PASS"
+export STUDDY_TEST_DB="Host=127.0.0.1;Database=studdy_test;Username=studdy;Password=$DB_PASS"
+unset DB_PASS
+export ASPNETCORE_ENVIRONMENT=Development
+export Jwt__Key="$(openssl rand -hex 32)"
+export Storage__Root="$HOME/.studdy-buddy/storage"
+mkdir -p "$Storage__Root"
+```
+
+**Windows, PowerShell 7.2+**
+
+```powershell
+$dbPass = Read-Host 'Пароль роли studdy' -MaskInput
+$env:ConnectionStrings__StuddyBuddy = "Host=127.0.0.1;Database=studdy;Username=studdy;Password=$dbPass"
+$env:STUDDY_TEST_DB = "Host=127.0.0.1;Database=studdy_test;Username=studdy;Password=$dbPass"
+Remove-Variable dbPass
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:Jwt__Key = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:Storage__Root = Join-Path $HOME '.studdy-buddy/storage'
+New-Item -ItemType Directory -Force $env:Storage__Root | Out-Null
+```
+
+Сервер читает переменные окружения напрямую. Файл `.env` автоматически не загружается. Не публикуйте пароли, токены и строки подключения. [Шаблоны настроек и инструкция SB-20](https://github.com/OfficeKlerk/kursach/pull/6).
+
+### 4. Применить миграции, проверить и запустить
+
+```sh
 dotnet ef database update --project src/backend
 dotnet test
 dotnet run --project src/backend --urls http://127.0.0.1:5081
 ```
 
-Запрос `GET /health` проверяет готовность базы, а `GET /api/v1/study-modes` возвращает режимы «Учиться вместе» и «Обмен знаниями». Каждый тест создаёт изолированную схему PostgreSQL, применяет миграции и удаляет свою схему после проверки.
+Оставьте процесс запущенным. Во втором терминале выполните команды ниже. В Windows используйте `curl.exe`. Для остановки сервера нажмите Ctrl+C в первом терминале.
+
+```sh
+curl -i http://127.0.0.1:5081/health
+curl -i http://127.0.0.1:5081/api/v1/study-modes
+```
+
+Оба запроса должны вернуть HTTP 200. Первый возвращает `{"status":"ok"}`, второй содержит режимы `exchange` и `together`.
+
+| Симптом | Что проверить |
+|---|---|
+| Не найден dotnet-ef | Выполните `dotnet tool restore` из каталога с `StuddyBuddy.slnx` |
+| Ошибка подключения | Сверьте порт, роль, пароль и имя базы в том же терминале, где запущен сервер |
+| Тесты не создают схемы | Проверьте `STUDDY_TEST_DB` и право роли создавать схемы в тестовой базе |
+| `/health` возвращает 503 | Проверьте доступность PostgreSQL, миграции и наличие начальных данных. С SB-10 также проверьте доступ на запись в `Storage__Root` |
+
+### Дополнительные проверки по версии сервера
+
+Сверьте состав своей ветки с изменениями ниже. До включения соответствующего PR дополнительные маршруты могут возвращать 404.
+
+- [SB-9, PR #3](https://github.com/OfficeKlerk/kursach/pull/3) — `GET /api/v1/study-modes?limit=1` возвращает `items` и `nextCursor`. Передайте курсор в следующем запросе как `cursor`. При `limit=0` ожидается 400 с `errors.limit`. В Development запрос `GET /api/v1/demo/00000000-0000-0000-0000-000000000001` без токена возвращает 401.
+- [SB-10, PR #5](https://github.com/OfficeKlerk/kursach/pull/5) — `GET /health/live` проверяет процесс, `GET /health/ready` и `GET /health` проверяют базу и файловое хранилище. При отказе зависимости ожидаются 200 для live и 503 для ready. Проверяйте отказы только в изолированном окружении.
+
+## iOS и OpenAPI
+
+[Архитектура iOS](https://github.com/OfficeKlerk/kursach/pull/2) · [Контракт API](https://github.com/OfficeKlerk/kursach/pull/4)
+
+**Проверка Swift-клиента без приложения.** Если в ветке есть `contracts/openapi.yaml` из SB-32 и скрипты SB-21, на Mac с Node.js 22, Swift 6 и Xcode 16+ выполните:
+
+```bash
+npx --yes @redocly/cli@2.12.0 lint contracts/openapi.yaml --extends minimal
+bash scripts/check-contract.sh
+```
+
+Скрипт собирает пакет во временном каталоге и проверяет сгенерированный клиент. Работающий сервер для этого не нужен.
+
+**Запуск приложения на Mac.** Для него нужен проект `.xcodeproj` в `ios/` из SB-13. Если его ещё нет в ветке, доступна только проверка контракта при наличии указанных файлов.
+
+1. Установите Xcode 16+ с симулятором iPhone под iOS 17+ и SwiftLint. Выберите Xcode в настройках Command Line Tools.
+2. Для локального HTTPS запустите на том же Mac в настроенном терминале `dotnet dev-certs https --trust`, затем `dotnet run --project src/backend --urls https://localhost:7081`. Для симулятора проверьте доверие к сертификату отдельно. Не отключайте проверку TLS.
+3. Откройте проект из `ios/`, дождитесь загрузки пакетов SwiftPM. Проверьте привязку Debug к `ios/Config/Debug.xcconfig` и адрес API `https://localhost:7081/api/v1`. Выберите схему приложения и симулятор, нажмите Run.
+4. Для проверки через терминал выполните `bash scripts/test-ios.sh`. Если имя общей схемы отличается от имени проекта, передайте его через `IOS_SCHEME`. Результат включает SwiftLint, сборку и тесты на симуляторе.
+
+**Общий стенд.** Подтверждённого URL в репозитории пока нет. После развёртывания укажите HTTPS-адрес API с префиксом `/api/v1` в `ios/Config/Staging.local.xcconfig` по образцу SB-20. На физическом iPhone localhost указывает на сам телефон.
+
+## Ревью и CI
+
+[Правила разработки](https://github.com/OfficeKlerk/kursach/pull/1) · [Проверка секретов](https://github.com/OfficeKlerk/kursach/pull/6) · [Сборка и тесты](https://github.com/OfficeKlerk/kursach/pull/7)
+
+Для слияния в `master` нужны одобрение второго участника, закрытые обсуждения и успешные проверки `gitleaks` и `sprint-gate`. CI выбирает задания по изменённым файлам. При правке только README сборка сервера, симулятор и генерация клиента могут быть пропущены.
+
+При проверке инструкции с чистого клона укажите в PR версию коммита, ОС, результат `dotnet test`, ответы двух базовых маршрутов и результат запуска iOS, если проект доступен. Для неудачного шага приложите команду и текст ошибки без секретов.
