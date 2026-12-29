@@ -28,12 +28,27 @@ namespace StuddyBuddy.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("BlockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConsentVersion")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ConsentedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("FailedLogins")
+                        .HasColumnType("integer");
 
                     b.Property<string>("NormalizedEmail")
                         .ValueGeneratedOnAddOrUpdate()
@@ -52,6 +67,66 @@ namespace StuddyBuddy.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("EmailRequired", "btrim(\"Email\") <> ''");
                         });
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.EmailChallenge", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("CodeMac")
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Recovery")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TicketHash")
+                        .HasColumnType("text");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("TicketHash")
+                        .IsUnique();
+
+                    b.ToTable("EmailChallenges");
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.LoginSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RefreshHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("RefreshHash")
+                        .IsUnique();
+
+                    b.ToTable("LoginSessions");
                 });
 
             modelBuilder.Entity("StuddyBuddy.Api.Modules.Chats.Chat", b =>
@@ -210,6 +285,24 @@ namespace StuddyBuddy.Api.Data.Migrations
                             Code = "exchange",
                             Title = "Обмен знаниями"
                         });
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.EmailChallenge", b =>
+                {
+                    b.HasOne("StuddyBuddy.Api.Modules.Accounts.Account", null)
+                        .WithOne()
+                        .HasForeignKey("StuddyBuddy.Api.Modules.Accounts.EmailChallenge", "AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.LoginSession", b =>
+                {
+                    b.HasOne("StuddyBuddy.Api.Modules.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("StuddyBuddy.Api.Modules.Chats.Chat", b =>

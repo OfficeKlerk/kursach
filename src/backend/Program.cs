@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using StuddyBuddy.Api.Data;
+using StuddyBuddy.Api.Modules.Accounts;
 using StuddyBuddy.Api.Modules.Search;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -22,9 +23,11 @@ builder.Services.AddSerilog(log => log.MinimumLevel.Warning()
 var secret = builder.Configuration["Jwt:Key"];
 if (!args.Contains("--migrate") && (secret == null || Encoding.UTF8.GetByteCount(secret) < 32))
     throw new InvalidOperationException("Set Jwt__Key (at least 32 random bytes).");
+builder.Services.AddAccountAccess();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     options.MapInboundClaims = false;
+    options.Events = new JwtBearerEvents { OnTokenValidated = SessionTokens.ValidateAsync };
     options.IncludeErrorDetails = false;
     options.TokenValidationParameters = new()
     {
@@ -86,6 +89,8 @@ app.UseStatusCodePages(ctx =>
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+
+app.MapAccountAccess();
 
 app.MapGet("/health/live", () => new Health("ok")).WithName("liveness").DisableRateLimiting();
 app.MapGet("/health/ready", Ready).WithName("readiness").DisableRateLimiting();

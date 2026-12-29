@@ -9,6 +9,8 @@ namespace StuddyBuddy.Api.Data;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<EmailChallenge> EmailChallenges => Set<EmailChallenge>();
+    public DbSet<LoginSession> LoginSessions => Set<LoginSession>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<StudyMode> StudyModes => Set<StudyMode>();
@@ -24,6 +26,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             .HasComputedColumnSql("lower(btrim(\"Email\"))", stored: true);
         accounts.HasIndex("NormalizedEmail").IsUnique();
         accounts.ToTable(t => t.HasCheckConstraint("EmailRequired", "btrim(\"Email\") <> ''"));
+
+        var challenges = model.Entity<EmailChallenge>();
+        challenges.HasKey(x => x.AccountId);
+        challenges.HasOne<Account>().WithOne().HasForeignKey<EmailChallenge>(x => x.AccountId);
+        challenges.HasIndex(x => x.TicketHash).IsUnique();
+
+        var sessions = model.Entity<LoginSession>();
+        sessions.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+        sessions.HasIndex(x => x.RefreshHash).IsUnique();
 
         var profiles = model.Entity<Profile>();
         profiles.HasKey(x => x.AccountId);
