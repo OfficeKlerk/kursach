@@ -9,8 +9,11 @@ namespace StuddyBuddy.Api.Data;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<EmailChallenge> EmailChallenges => Set<EmailChallenge>();
+    public DbSet<LoginSession> LoginSessions => Set<LoginSession>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Profile> Profiles => Set<Profile>();
+    public DbSet<Upload> Uploads => Set<Upload>();
     public DbSet<StudyMode> StudyModes => Set<StudyMode>();
     public DbSet<SearchRequest> SearchRequests => Set<SearchRequest>();
     public DbSet<Choice> Choices => Set<Choice>();
@@ -25,9 +28,25 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         accounts.HasIndex("NormalizedEmail").IsUnique();
         accounts.ToTable(t => t.HasCheckConstraint("EmailRequired", "btrim(\"Email\") <> ''"));
 
+        var challenges = model.Entity<EmailChallenge>();
+        challenges.HasKey(x => x.AccountId);
+        challenges.HasOne<Account>().WithOne().HasForeignKey<EmailChallenge>(x => x.AccountId);
+        challenges.HasIndex(x => x.TicketHash).IsUnique();
+
+        var sessions = model.Entity<LoginSession>();
+        sessions.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+        sessions.HasIndex(x => x.RefreshHash).IsUnique();
+
         var profiles = model.Entity<Profile>();
         profiles.HasKey(x => x.AccountId);
         profiles.HasOne<Account>().WithOne().HasForeignKey<Profile>(x => x.AccountId);
+
+        profiles.HasMany(x => x.Achievements).WithOne().HasForeignKey(x => x.AccountId);
+        model.Entity<ProfileAchievement>().ToTable("ProfileAchievements");
+        var files = model.Entity<Upload>();
+        files.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+        files.HasIndex(x => new { x.AccountId, x.IdempotencyKey }).IsUnique();
+        profiles.HasIndex(x => x.PhotoKey);
 
         var modes = model.Entity<StudyMode>();
         modes.HasKey(x => x.Code);
@@ -39,6 +58,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         requests.HasOne<Account>().WithOne().HasForeignKey<SearchRequest>(x => x.AccountId);
         requests.HasOne<StudyMode>().WithMany().HasForeignKey(x => x.ModeCode).OnDelete(DeleteBehavior.Restrict);
         requests.HasIndex(x => new { x.ModeCode, x.Subject });
+        requests.HasIndex(x => new { x.ModeCode, x.SubjectKey, x.OfferedSubjectKey });
         requests.ToTable(t => t.HasCheckConstraint("RequestFieldsRequired",
             """btrim("Subject") <> '' AND btrim("TaskDescription") <> ''"""));
 
