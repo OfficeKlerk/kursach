@@ -382,6 +382,7 @@ paths:
   /api/v1/me:
     get:
       operationId: getMe
+      x-implemented: true
       summary: get Me
       responses:
         "200":
@@ -673,6 +674,7 @@ paths:
   /api/v1/users/{id}:
     get:
       operationId: getUser
+      x-implemented: true
       summary: Contacts visible only to a mutual match
       parameters:
         - name: id
@@ -699,11 +701,11 @@ paths:
           $ref: "#/components/responses/Error429"
         "500":
           $ref: "#/components/responses/Error500"
-      description: Контакты возвращаются только при взаимном выборе. При блокировке или
-        отсутствии доступа возвращается 404.
+      description: После взаимного выбора участникам пары доступен Telegram. Без открытой заявки или совпадения чужая анкета возвращает 404. Дата рождения, почта и сертификат доступны только через /me.
   /api/v1/catalog/subjects:
     get:
       operationId: listSubjects
+      x-implemented: true
       summary: list Subjects
       parameters:
         - name: cursor
@@ -737,6 +739,7 @@ paths:
   /api/v1/catalog/skills:
     get:
       operationId: listSkills
+      x-implemented: true
       summary: list Skills
       parameters:
         - name: cursor
@@ -770,6 +773,7 @@ paths:
   /api/v1/catalog/interests:
     get:
       operationId: listInterests
+      x-implemented: true
       summary: list Interests
       parameters:
         - name: cursor
@@ -803,6 +807,7 @@ paths:
   /api/v1/catalog/directions:
     get:
       operationId: listDirections
+      x-implemented: true
       summary: list Directions
       parameters:
         - name: cursor
@@ -873,6 +878,7 @@ paths:
   /api/v1/files:
     post:
       operationId: uploadFile
+      x-implemented: true
       summary: Upload bytes, replay with the same key
       parameters:
         - name: Idempotency-Key
@@ -925,15 +931,17 @@ paths:
         "500":
           $ref: "#/components/responses/Error500"
       description: |
-        Черновик для согласования командой. Предлагаемый лимит — 10 МиБ
+        Лимит файла — 10 МиБ
         (10 485 760 байт включительно). Форматы — JPEG, PNG, HEIC и PDF.
         Передайте байты без multipart с Content-Type: application/octet-stream,
         а исходный MIME-тип в X-File-Content-Type, например image/jpeg.
-        Сервер проверяет права и содержимое. Превышение лимита даёт 413,
+        Сервер проверяет права, сигнатуру и размер. Фотография доступна в анкете с заявкой.
+        Сертификат PDF доступен только владельцу. Превышение лимита даёт 413,
         неподдерживаемый тип или несоответствие содержимому — 415.
   /api/v1/files/{id}:
     get:
       operationId: downloadFile
+      x-implemented: true
       summary: download File
       parameters:
         - name: id
@@ -963,6 +971,7 @@ paths:
           $ref: "#/components/responses/Error500"
     delete:
       operationId: deleteFile
+      x-implemented: true
       summary: delete File
       parameters:
         - name: id
@@ -983,6 +992,182 @@ paths:
           $ref: "#/components/responses/Error404"
         "409":
           $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me/onboarding:
+    put:
+      operationId: saveOnboarding
+      x-implemented: true
+      summary: Сохранить или заменить анкету целиком
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Onboarding"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/me/request:
+    get:
+      operationId: getRequest
+      x-implemented: true
+      summary: Моя действующая заявка
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudyRequest"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+    put:
+      operationId: saveRequest
+      x-implemented: true
+      summary: Создать или изменить свою заявку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StudyRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudyRequest"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/candidates:
+    get:
+      operationId: listCandidates
+      x-implemented: true
+      summary: Подходящие напарники по текущей заявке
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: format
+          in: query
+          schema: { type: string, enum: [online, offline, both] }
+        - name: gender
+          in: query
+          schema: { type: string, enum: [female, male] }
+        - name: educationLevel
+          in: query
+          schema: { type: string, enum: [school, bachelor, master] }
+        - name: offeredSubject
+          in: query
+          schema: { type: string }
+        - name: skill
+          in: query
+          schema: { type: string }
+        - name: campus
+          in: query
+          schema: { type: string }
+        - name: subject
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CandidatePage"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/users/{id}/choice:
+    put:
+      operationId: makeChoice
+      x-implemented: true
+      summary: Сохранить выбор и вернуть взаимное совпадение
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuddyChoice"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChoiceResult"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+  /api/v1/matches:
+    get:
+      operationId: listMatches
+      x-implemented: true
+      summary: Мои совпадения вместе с контактами
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchList"
+        "401":
+          $ref: "#/components/responses/Error401"
         "429":
           $ref: "#/components/responses/Error429"
         "500":
@@ -1196,6 +1381,10 @@ components:
     Education:
       type: object
       properties:
+        direction: { type: string, maxLength: 200 }
+        level: { type: string, enum: [school, bachelor, master] }
+        employer: { type: string, maxLength: 200 }
+        jobTitle: { type: string, maxLength: 200 }
         institution:
           type: string
           minLength: 1
@@ -1270,6 +1459,16 @@ components:
     PublicUser:
       type: object
       properties:
+        age: { type: integer, minimum: 1, maximum: 120 }
+        gender: { type: string, enum: [male, female] }
+        traits: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 100 } }
+        about: { type: string, maxLength: 2000 }
+        skills: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 100 } }
+        interests: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 100 } }
+        matchId: { type: string, format: uuid }
+        chatId: { type: string, format: uuid }
+        request:
+          $ref: "#/components/schemas/StudyRequest"
         displayName:
           type: string
           minLength: 1
@@ -1312,6 +1511,16 @@ components:
     Me:
       type: object
       properties:
+        age: { type: integer, minimum: 1, maximum: 120 }
+        gender: { type: string, enum: [male, female] }
+        traits: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 100 } }
+        about: { type: string, maxLength: 2000 }
+        skills: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 100 } }
+        interests: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 100 } }
+        birthDate: { type: string, format: date }
+        certificateId: { type: string, format: uuid }
+        request:
+          $ref: "#/components/schemas/StudyRequest"
         displayName:
           type: string
           minLength: 1
@@ -1423,6 +1632,75 @@ components:
       required:
         - name
         - category
+    Onboarding:
+      type: object
+      required: [displayName, education]
+      properties:
+        age: { type: integer, minimum: 1, maximum: 120 }
+        gender: { type: string, enum: [male, female] }
+        traits: { type: array, maxItems: 3, items: { type: string, minLength: 1, maxLength: 100 } }
+        about: { type: string, maxLength: 2000 }
+        skills: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 100 } }
+        interests: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 100 } }
+        birthDate: { type: string, format: date }
+        certificateId: { type: string, format: uuid }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        photoId: { type: string, format: uuid }
+        availability: { type: string, maxLength: 300 }
+        format: { type: string, enum: [online, offline, both] }
+        campus: { type: string, maxLength: 150 }
+        education:
+          $ref: "#/components/schemas/Education"
+        achievements:
+          type: array
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/NewAchievement"
+        contacts:
+          $ref: "#/components/schemas/Contacts"
+    StudyRequest:
+      type: object
+      required: [modeCode, subject, taskDescription]
+      description: Для exchange обязателен offeredSubject. Для together его передавать нельзя.
+      properties:
+        modeCode: { type: string, enum: [together, exchange] }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        offeredSubject: { type: string, minLength: 1, maxLength: 120 }
+        topic: { type: string, maxLength: 200, description: Только для together }
+        wishes: { type: string, maxLength: 1000 }
+        offeredDescription: { type: string, maxLength: 2000, description: Только для exchange }
+        taskDescription: { type: string, minLength: 1, maxLength: 2000 }
+    BuddyChoice:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [interested, skipped, deferred, hidden] }
+    ChoiceResult:
+      type: object
+      required: [matched]
+      properties:
+        matched: { type: boolean }
+        matchId: { type: string, format: uuid }
+        chatId: { type: string, format: uuid }
+        contacts:
+          $ref: "#/components/schemas/Contacts"
+    CandidatePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicUser"
+        nextCursor: { type: string }
+    MatchList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicUser"
     FileInfo:
       type: object
       properties:
