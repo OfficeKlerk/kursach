@@ -160,6 +160,7 @@ api.MapGet("/study-modes", async Task<IResult> (HttpContext http, AppDbContext d
 
 if (app.Environment.IsDevelopment())
 {
+    await app.MapDocumentation();
     api.MapGet("/demo/{owner:guid}", (HttpContext http, Guid owner) =>
         Access.Owns(http, owner) ? Results.Ok(new { owner }) : Errors.Make(http, 404, "not_found"))
         .RequireAuthorization("member");
