@@ -100,7 +100,8 @@ public sealed class ApiTests(PostgresFixture postgres) : Database(postgres)
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         }
         await Problem(await client.GetAsync("/api/v1/study-modes"), 429, "rate_limited");
-        Assert.Equal(new Health("ok"), await client.GetFromJsonAsync<Health>("/health"));
+        foreach (var route in new[] { "/health", "/health/live", "/health/ready" })
+            Assert.Equal(new Health("ok"), await client.GetFromJsonAsync<Health>(route));
     }
 
     [Fact]
@@ -123,5 +124,33 @@ public sealed class ApiTests(PostgresFixture postgres) : Database(postgres)
         Assert.All(pair, r => r.EnsureSuccessStatusCode());
         Assert.Equal(await pair[0].Content.ReadAsStringAsync(), await pair[1].Content.ReadAsStringAsync());
         await Problem(await Send("b"), 409, "conflict");
+    }
+
+    [Fact]
+    public async Task MissingSeedsDoNotMeanTheProcessIsDown()
+    {
+        await using var db = Context();
+        await db.StudyModes.ExecuteDeleteAsync();
+        await using var server = Server();
+        using var client = server.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+        await Problem(await client.GetAsync("/health/ready"), 503, "database_not_ready");
+        await Problem(await client.GetAsync("/health"), 503, "database_not_ready");
+    }
+
+    [Fact]
+    public async Task ReadinessChecksStorageAndDatabaseIndependently()
+    {
+        await using var healthy = Server();
+        using var client = healthy.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
+        await using var offline = Server("Host=127.0.0.1;Port=1;Timeout=1;Database=offline;Username=test");
+        using var down = offline.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await down.GetAsync("/health/live")).StatusCode);
+        await Problem(await down.GetAsync("/health/ready"), 503, "database_unavailable");
+        await Problem(await down.GetAsync("/health"), 503, "database_unavailable");
+        await using var missing = Server(storage: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
+        using var noFiles = missing.CreateClient();
+        await Problem(await noFiles.GetAsync("/health/ready"), 503, "storage_unavailable");
     }
 }
