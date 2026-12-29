@@ -10,6 +10,11 @@ x-server: &server
     dockerfile: src/backend/Dockerfile
 
 services:
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    ports:
+      - "127.0.0.1:${STUDDY_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${STUDDY_INBOX_PORT:-8025}:8025"
   db:
     image: postgres:16-alpine
     environment:
@@ -40,6 +45,9 @@ services:
       ASPNETCORE_HTTP_PORTS: 8080
       Jwt__Key: ${Jwt__Key:?Set Jwt__Key in .env}
       Storage__Root: /app/storage
+      Smtp__Host: mailpit
+      Smtp__Port: 1025
+      Smtp__From: no-reply@studdy.invalid
     ports:
       - "127.0.0.1:${STUDDY_API_PORT:-5080}:8080"
     volumes:
@@ -49,6 +57,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
 volumes:
   data:
   storage:

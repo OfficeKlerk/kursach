@@ -28,12 +28,27 @@ namespace StuddyBuddy.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("BlockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConsentVersion")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ConsentedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("FailedLogins")
+                        .HasColumnType("integer");
 
                     b.Property<string>("NormalizedEmail")
                         .ValueGeneratedOnAddOrUpdate()
@@ -52,6 +67,66 @@ namespace StuddyBuddy.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("EmailRequired", "btrim(\"Email\") <> ''");
                         });
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.EmailChallenge", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("CodeMac")
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Recovery")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TicketHash")
+                        .HasColumnType("text");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("TicketHash")
+                        .IsUnique();
+
+                    b.ToTable("EmailChallenges");
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.LoginSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RefreshHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("RefreshHash")
+                        .IsUnique();
+
+                    b.ToTable("LoginSessions");
                 });
 
             modelBuilder.Entity("StuddyBuddy.Api.Modules.Chats.Chat", b =>
@@ -131,9 +206,29 @@ namespace StuddyBuddy.Api.Data.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid");
 
-                    b.PrimitiveCollection<string[]>("Achievements")
-                        .IsRequired()
-                        .HasColumnType("text[]");
+                    b.Property<string>("About")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("Age")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Availability")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Campus")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("CertificateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Course")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Direction")
+                        .HasColumnType("text");
 
                     b.Property<string>("DisplayName")
                         .IsRequired()
@@ -143,9 +238,24 @@ namespace StuddyBuddy.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Employer")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Format")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Gender")
+                        .HasColumnType("text");
+
                     b.PrimitiveCollection<string[]>("Interests")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.Property<string>("JobTitle")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Level")
+                        .HasColumnType("text");
 
                     b.Property<string>("PhotoKey")
                         .HasColumnType("text");
@@ -154,9 +264,75 @@ namespace StuddyBuddy.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<string>("Telegram")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("Traits")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.HasKey("AccountId");
 
+                    b.HasIndex("PhotoKey");
+
                     b.ToTable("Profiles");
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Profiles.ProfileAchievement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("ProfileAchievements", (string)null);
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Profiles.Upload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("Uploads");
                 });
 
             modelBuilder.Entity("StuddyBuddy.Api.Modules.Search.SearchRequest", b =>
@@ -168,17 +344,37 @@ namespace StuddyBuddy.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("OfferedDescription")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OfferedSubject")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OfferedSubjectKey")
+                        .HasColumnType("text");
+
                     b.Property<string>("Subject")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SubjectKey")
                         .HasColumnType("text");
 
                     b.Property<string>("TaskDescription")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Topic")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Wishes")
+                        .HasColumnType("text");
+
                     b.HasKey("AccountId");
 
                     b.HasIndex("ModeCode", "Subject");
+
+                    b.HasIndex("ModeCode", "SubjectKey", "OfferedSubjectKey");
 
                     b.ToTable("SearchRequests", t =>
                         {
@@ -210,6 +406,24 @@ namespace StuddyBuddy.Api.Data.Migrations
                             Code = "exchange",
                             Title = "Обмен знаниями"
                         });
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.EmailChallenge", b =>
+                {
+                    b.HasOne("StuddyBuddy.Api.Modules.Accounts.Account", null)
+                        .WithOne()
+                        .HasForeignKey("StuddyBuddy.Api.Modules.Accounts.EmailChallenge", "AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Accounts.LoginSession", b =>
+                {
+                    b.HasOne("StuddyBuddy.Api.Modules.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("StuddyBuddy.Api.Modules.Chats.Chat", b =>
@@ -260,6 +474,24 @@ namespace StuddyBuddy.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Profiles.ProfileAchievement", b =>
+                {
+                    b.HasOne("StuddyBuddy.Api.Modules.Profiles.Profile", null)
+                        .WithMany("Achievements")
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Profiles.Upload", b =>
+                {
+                    b.HasOne("StuddyBuddy.Api.Modules.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StuddyBuddy.Api.Modules.Search.SearchRequest", b =>
                 {
                     b.HasOne("StuddyBuddy.Api.Modules.Accounts.Account", null)
@@ -273,6 +505,11 @@ namespace StuddyBuddy.Api.Data.Migrations
                         .HasForeignKey("ModeCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("StuddyBuddy.Api.Modules.Profiles.Profile", b =>
+                {
+                    b.Navigation("Achievements");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,6 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using StuddyBuddy.Api.Data;
+using StuddyBuddy.Api.Modules.Accounts;
 using StuddyBuddy.Api.Modules.Search;
+using StuddyBuddy.Api.Modules.Profiles;
+using StuddyBuddy.Api.Modules.Chats;
+using StuddyBuddy.Api.Modules.Matching;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.WebUtilities;
@@ -12,6 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 var connection = builder.Configuration.GetConnectionString("StuddyBuddy")
     ?? throw new InvalidOperationException("Set ConnectionStrings__StuddyBuddy.");
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connection));
+builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<MatchingService>();
 builder.Services.AddSerilog(log => log.MinimumLevel.Warning()
     .MinimumLevel.Override("Audit", Serilog.Events.LogEventLevel.Information)
     // Keep diagnostics, but never dump exception messages, query parameters or bearer tokens.
@@ -22,9 +28,11 @@ builder.Services.AddSerilog(log => log.MinimumLevel.Warning()
 var secret = builder.Configuration["Jwt:Key"];
 if (!args.Contains("--migrate") && (secret == null || Encoding.UTF8.GetByteCount(secret) < 32))
     throw new InvalidOperationException("Set Jwt__Key (at least 32 random bytes).");
+builder.Services.AddAccountAccess();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     options.MapInboundClaims = false;
+    options.Events = new JwtBearerEvents { OnTokenValidated = SessionTokens.ValidateAsync };
     options.IncludeErrorDetails = false;
     options.TokenValidationParameters = new()
     {
@@ -86,6 +94,8 @@ app.UseStatusCodePages(ctx =>
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+
+app.MapAccountAccess();
 
 app.MapGet("/health/live", () => new Health("ok")).WithName("liveness").DisableRateLimiting();
 app.MapGet("/health/ready", Ready).WithName("readiness").DisableRateLimiting();
@@ -157,6 +167,8 @@ api.MapGet("/study-modes", async Task<IResult> (HttpContext http, AppDbContext d
         ? WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(items[limit - 1].Code)) : null;
     return Results.Ok(new { items = items.Take(limit), nextCursor });
 }).WithName("listModes");
+
+api.MapBuddyEndpoints();
 
 if (app.Environment.IsDevelopment())
 {

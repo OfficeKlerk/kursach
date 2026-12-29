@@ -1,12 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using StuddyBuddy.Api.Modules.Search;
 using Xunit;
 
@@ -113,10 +110,12 @@ public sealed partial class ApiTests(PostgresFixture postgres) : Database(postgr
         var owner = Guid.NewGuid();
         var path = "/api/v1/demo/" + owner;
         await Problem(await client.GetAsync(path), 401, "unauthorized");
-        var jwt = new JwtSecurityToken("StuddyBuddy", "StuddyBuddy.iOS", [new Claim("sub", owner.ToString())],
-            expires: DateTime.UtcNow.AddMinutes(15), signingCredentials: new SigningCredentials(
-                new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256));
-        client.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
+        await using (var db = Context())
+        {
+            db.Accounts.Add(new() { Id = owner, Email = "owner@example.org" });
+            await db.SaveChangesAsync();
+        }
+        await Authenticate(client, owner);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
         await Problem(await client.GetAsync("/api/v1/demo/" + Guid.NewGuid()), 404, "not_found");
         client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
